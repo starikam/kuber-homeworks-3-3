@@ -1,0 +1,44 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - https://raw.githubusercontent.com/projectcalico/calico/v3.33.1/manifests/calico.yaml
+patches:
+  - patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: calico-config
+        namespace: kube-system
+      data:
+        calico_backend: vxlan
+  - patch: |-
+      apiVersion: apps/v1
+      kind: DaemonSet
+      metadata:
+        name: calico-node
+        namespace: kube-system
+      spec:
+        template:
+          spec:
+            initContainers:
+              - name: upgrade-ipam
+                $patch: delete
+            containers:
+              - name: calico-node
+                env:
+                  - name: FELIX_BPFENABLED
+                    value: "false"
+                  - name: CLUSTER_TYPE
+                    value: k8s
+                  - name: CALICO_IPV4POOL_CIDR
+                    value: 10.244.0.0/16
+                  - name: CALICO_IPV4POOL_IPIP
+                    value: Never
+                  - name: CALICO_IPV4POOL_VXLAN
+                    value: Always
+                livenessProbe:
+                  exec:
+                    command: [calico, component, node, health, --felix-live]
+                readinessProbe:
+                  exec:
+                    command: [calico, component, node, health, --felix-ready]
